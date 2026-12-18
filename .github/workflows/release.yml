@@ -31,7 +31,7 @@ jobs:
       - name: 📥 Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: 🧰 Install Tools
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: ${{ env.MISE_VERSION }}
       - name: 📦 Cache Rust Build
@@ -70,7 +70,7 @@ jobs:
       # No name, body, or prerelease input, so the hand-written release keeps
       # its own text. This step only uploads the files.
       - name: ⬆️ Upload Binaries
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           tag_name: ${{ github.ref_name }}
           files: |
@@ -105,7 +105,7 @@ jobs:
             type=raw,value=latest
       - name: 🐳 Build Image
         id: build
-        uses: redhat-actions/buildah-build@719e3c40d8af9790c23eca13f7daa339f2867034 # v3.1.0
+        uses: redhat-actions/buildah-build@fe349219661724c38ee6c7c550cf888f5516b32e # v3.2.0
         with:
           containerfiles: ./Containerfile
           tags: ${{ steps.meta.outputs.tags }}
@@ -114,7 +114,7 @@ jobs:
           layers: true
           oci: true
       - name: 🚀 Push to Registry
-        uses: redhat-actions/push-to-registry@94ade333c38ecc0e60e94785125d9a52ca423b37 # v3.0.0
+        uses: redhat-actions/push-to-registry@8574edeb4472e7345a0730cd12948183718000d3 # v3.0.1
         with:
           tags: ${{ steps.build.outputs.tags }}
           username: ${{ github.actor }}
