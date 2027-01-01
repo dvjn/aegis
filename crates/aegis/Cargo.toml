@@ -31,7 +31,7 @@ rand = "0.10"
 regex = "1.13.1"
 reqwest = { version = "0.13.4", default-features = false, features = ["http2", "rustls-no-provider", "stream"] }
 rmcp = { version = "3.1.4", default-features = false, features = ["server", "macros", "transport-streamable-http-server"] }
-rpassword = "7"
+rpassword = "8"
 rustls = { version = "0.23.43", default-features = false, features = ["ring", "std", "tls12"] }
 sea-orm = { version = "2.0.2", default-features = false, features = ["sqlx-sqlite", "runtime-tokio-rustls", "macros"] }
 sea-orm-migration = { version = "2.0.2", default-features = false, features = ["sqlx-sqlite", "runtime-tokio-rustls"] }
