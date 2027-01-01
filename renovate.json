@@ -56,6 +56,13 @@
       "groupName": "mise tools"
     },
     {
+      "description": "watchexec has a stray v4.0.1 tag that was never released, so only its published CLI releases count",
+      "matchManagers": ["mise"],
+      "matchPackageNames": ["watchexec/watchexec"],
+      "overrideDatasource": "github-releases",
+      "extractVersion": "^v(?<version>\\d+\\.\\d+\\.\\d+)$"
+    },
+    {
       "description": "What ships in the binary gets the deps type, which release-please lists under Dependencies",
       "matchManagers": ["cargo"],
       "semanticCommitType": "deps",
