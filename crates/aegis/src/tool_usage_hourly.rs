@@ -11,26 +11,31 @@
 //! that carried it; `gateway_tool_calls_seen` remembers which ids have been
 //! counted. A result borrows the label and skill of the call it answers.
 //!
-//! A background worker drains completed requests in start order and stamps
+//! A background worker drains completed requests in start order, once their
+//! usage buckets are done, and stamps
 //! `tools_aggregated_at` in the same transaction as their bucket updates.
 //! Reports are eventually consistent while the worker catches up.
 
 use sea_orm::{ConnectionTrait, DbBackend, DbErr, QueryResult, Statement};
+use std::collections::BTreeMap;
 
 use crate::telemetry::timestamp;
 use crate::usage_hourly::HOUR_FORMAT;
 
-/// The finished, not yet counted requests, with the price of one byte of
-/// their context: the request's cost spread over its measured bytes, or
-/// nothing when either is missing.
+/// The finished requests to count, with the price of one byte of their
+/// context: the request's cost spread over its measured bytes, or nothing
+/// when either is missing.
 const REQUESTS_SQL: &str = "request AS ( \
      SELECT r.id, r.seq, k.user_id, strftime('{hour}', r.started_at) hour, r.started_at, \
-     COALESCE(u.cost_nanodollars * 1.0 / m.total_bytes, 0) cost_per_byte \
+     COALESCE({cost} * 1.0 / m.total_bytes, 0) cost_per_byte \
      FROM gateway_requests r \
      JOIN gateway_clients k ON k.id = r.client_id \
      LEFT JOIN gateway_request_metrics m ON m.request_id = r.id AND m.total_bytes > 0 \
      LEFT JOIN gateway_usage u ON u.request_id = r.id \
-     WHERE r.tools_aggregated_at IS NULL AND r.completed_at IS NOT NULL {filter})";
+     WHERE r.completed_at IS NOT NULL {filter})";
+
+const REQUEST_COST: &str = "u.cost_nanodollars";
+const UNCOUNTED: &str = "AND r.tools_aggregated_at IS NULL";
 
 const UPSERT_SQL: &str = "ON CONFLICT (user_id, hour, block_type, label, skill) DO UPDATE SET \
      calls = calls + excluded.calls, \
@@ -109,9 +114,45 @@ pub struct Prepared {
 }
 
 pub async fn prepare(database: &impl ConnectionTrait, id: &str) -> Result<Prepared, DbErr> {
+    read(database, id, REQUEST_COST, UNCOUNTED).await
+}
+
+/// What each bucket of a request takes of its cost, as a fraction. Summed
+/// here so pricing a long conversation writes one row per bucket, not one per
+/// tool call, while it holds the writer.
+pub struct CostShares(BTreeMap<[String; 5], f64>);
+
+/// Reads the shares of a request whatever its stamp, before acquiring the
+/// writer.
+pub async fn prepare_cost_shares(
+    database: &impl ConnectionTrait,
+    id: &str,
+) -> Result<CostShares, DbErr> {
+    let prepared = read(database, id, "1", "").await?;
+    let mut shares = BTreeMap::new();
+    for row in prepared.definitions.iter().chain(&prepared.calls) {
+        let bucket = [
+            row.try_get_by_index(0)?,
+            row.try_get_by_index(1)?,
+            row.try_get_by_index(2)?,
+            row.try_get_by_index(3)?,
+            row.try_get_by_index(4)?,
+        ];
+        *shares.entry(bucket).or_default() += row.try_get_by_index::<f64>(7)?;
+    }
+    Ok(CostShares(shares))
+}
+
+async fn read(
+    database: &impl ConnectionTrait,
+    id: &str,
+    cost: &str,
+    uncounted: &str,
+) -> Result<Prepared, DbErr> {
     let requests = REQUESTS_SQL
         .replace("{hour}", HOUR_FORMAT)
-        .replace("{filter}", "AND r.id = ?");
+        .replace("{cost}", cost)
+        .replace("{filter}", &format!("{uncounted} AND r.id = ?"));
     let definitions = DEFINITIONS_SQL
         .split_once("WITH ")
         .expect("definition query has a CTE")
@@ -195,6 +236,43 @@ impl Prepared {
     }
 }
 
+impl CostShares {
+    /// Adds the cost of a request that was counted without one to its
+    /// buckets. A request not counted yet is left alone: it brings its cost
+    /// when it is. Run inside the transaction that prices the request.
+    pub async fn add_cost(
+        self,
+        database: &impl ConnectionTrait,
+        id: &str,
+        nanodollars: i64,
+    ) -> Result<(), DbErr> {
+        let counted = database
+            .query_one_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "SELECT 1 FROM gateway_requests WHERE id = ? AND tools_aggregated_at IS NOT NULL",
+                [id.into()],
+            ))
+            .await?
+            .is_some();
+        if !counted {
+            return Ok(());
+        }
+        for (bucket, share) in self.0 {
+            if share == 0.0 {
+                continue;
+            }
+            let mut values: Vec<sea_orm::Value> = bucket.into_iter().map(Into::into).collect();
+            values.extend([
+                0_i64.into(),
+                0.0_f64.into(),
+                (share * nanodollars as f64).into(),
+            ]);
+            upsert(database, values).await?;
+        }
+        Ok(())
+    }
+}
+
 async fn upsert(database: &impl ConnectionTrait, values: Vec<sea_orm::Value>) -> Result<(), DbErr> {
     database
         .execute_raw(Statement::from_sql_and_values(
@@ -229,7 +307,8 @@ pub async fn aggregate(
         .collect();
     let requests = REQUESTS_SQL
         .replace("{hour}", HOUR_FORMAT)
-        .replace("{filter}", request_filter);
+        .replace("{cost}", REQUEST_COST)
+        .replace("{filter}", &format!("{UNCOUNTED} {request_filter}"));
     let calls = CALLS_SQL.replace("{requests}", &requests);
     for sql in [
         DEFINITIONS_SQL
@@ -259,7 +338,7 @@ pub async fn aggregate(
 }
 
 /// Recounts every bucket from the request rows. Use after anything that
-/// changes a finished request's cost or parts after the fact.
+/// changes a finished request's model or parts after the fact.
 #[cfg(test)]
 pub async fn rebuild(database: &impl ConnectionTrait) -> Result<u64, DbErr> {
     database
@@ -457,6 +536,7 @@ mod tests {
         db.execute_unprepared("UPDATE gateway_requests SET tools_aggregated_at = NULL")
             .await
             .unwrap();
+        assert_eq!(batch(&db).await.unwrap(), 35, "usage buckets come first");
         assert_eq!(batch(&db).await.unwrap(), 32);
         assert_eq!(
             batch(&db).await.unwrap(),
@@ -479,7 +559,7 @@ mod tests {
             &[("tool_use", Some("Bash"), None, Some("call1"))],
         )
         .await;
-        assert_eq!(batch(&db).await.unwrap(), 1);
+        while batch(&db).await.unwrap() > 0 {}
         let incremental = rows(&db).await;
         rebuild(&db).await.unwrap();
         assert_eq!(rows(&db).await, incremental);
@@ -494,6 +574,111 @@ mod tests {
         let repriced = rows(&db).await;
         rebuild(&db).await.unwrap();
         assert_eq!(rows(&db).await, repriced);
+    }
+
+    /// A finished request for `claude-new`, recorded before it had a price.
+    async fn unpriced(db: &DatabaseConnection, id: &str, started_at: &str) {
+        request(db, id, started_at, 0).await;
+        db.execute_unprepared(&format!(
+            "UPDATE gateway_requests SET requested_model = 'claude-new' WHERE id = '{id}'; \
+             UPDATE gateway_usage SET input_tokens = 1000, output_tokens = 0, \
+             cost_nanodollars = NULL, cost_source = 'unknown' WHERE request_id = '{id}'"
+        ))
+        .await
+        .unwrap();
+        for (position, blob, bytes, fact) in [
+            (0, "def", 500, ("tool_definition", Some("Bash"), None, None)),
+            (1, "call", 250, ("tool_use", Some("Bash"), None, Some("c1"))),
+        ] {
+            part(db, id, position, blob, bytes, &[fact]).await;
+        }
+    }
+
+    /// Prices `claude-new`, so each [`unpriced`] request costs 1,000,000
+    /// nanodollars.
+    async fn price(db: &DatabaseConnection) {
+        let map =
+            crate::pricing::PriceMap::from_json(br#"{"claude-new":{"input":1e-6,"output":2e-6}}"#)
+                .unwrap();
+        crate::pricing::backfill_costs(db, &map).await.unwrap();
+    }
+
+    /// `(hour, requests, cost_nanodollars, unpriced)` of every usage bucket.
+    async fn usage(db: &DatabaseConnection) -> Vec<(String, i64, i64, i64)> {
+        db.query_all_raw(Statement::from_string(
+            DbBackend::Sqlite,
+            "SELECT substr(hour, 12, 2), requests, cost_nanodollars, unpriced \
+             FROM gateway_usage_hourly ORDER BY hour",
+        ))
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| {
+            (
+                row.try_get_by_index(0).unwrap(),
+                row.try_get_by_index(1).unwrap(),
+                row.try_get_by_index(2).unwrap(),
+                row.try_get_by_index(3).unwrap(),
+            )
+        })
+        .collect()
+    }
+
+    #[tokio::test]
+    async fn pricing_counted_requests_adds_to_their_hours_without_a_rebuild() {
+        use crate::jobs::hourly_buckets::batch;
+        let db = database().await;
+        unpriced(&db, "a", "10:15").await;
+        unpriced(&db, "b", "10:45").await;
+        unpriced(&db, "c", "11:15").await;
+        while batch(&db).await.unwrap() > 0 {}
+        assert_eq!(
+            usage(&db).await,
+            [("10".to_owned(), 2, 0, 2), ("11".to_owned(), 1, 0, 1)]
+        );
+
+        price(&db).await;
+        let priced = [
+            ("10".to_owned(), 2, 2_000_000, 0),
+            ("11".to_owned(), 1, 1_000_000, 0),
+        ];
+        assert_eq!(usage(&db).await, priced);
+        let tools = vec![
+            row("10", "tool_definition", "Bash", "", 2, 1_000.0, 1_000_000.0),
+            row("10", "tool_use", "Bash", "", 1, 250.0, 500_000.0),
+            row("11", "tool_definition", "Bash", "", 1, 500.0, 500_000.0),
+            row("11", "tool_use", "Bash", "", 0, 0.0, 250_000.0),
+        ];
+        assert_eq!(rows(&db).await, tools);
+        assert_eq!(batch(&db).await.unwrap(), 0, "no rebuild is queued");
+
+        // A full recount agrees, and pricing again adds nothing.
+        price(&db).await;
+        assert_eq!(rows(&db).await, tools);
+        rebuild(&db).await.unwrap();
+        crate::usage_hourly::rebuild(&db).await.unwrap();
+        assert_eq!(rows(&db).await, tools);
+        assert_eq!(usage(&db).await, priced);
+    }
+
+    #[tokio::test]
+    async fn a_request_priced_before_it_is_counted_brings_its_cost_once() {
+        use crate::jobs::hourly_buckets::batch;
+        let db = database().await;
+        unpriced(&db, "a", "10:15").await;
+        price(&db).await;
+        assert!(usage(&db).await.is_empty());
+        assert!(rows(&db).await.is_empty());
+
+        while batch(&db).await.unwrap() > 0 {}
+        assert_eq!(usage(&db).await, [("10".to_owned(), 1, 1_000_000, 0)]);
+        assert_eq!(
+            rows(&db).await,
+            vec![
+                row("10", "tool_definition", "Bash", "", 1, 500.0, 500_000.0),
+                row("10", "tool_use", "Bash", "", 1, 250.0, 250_000.0),
+            ]
+        );
     }
 
     #[tokio::test]
@@ -521,7 +706,7 @@ mod tests {
             .unwrap();
         assert_eq!(row.try_get_by_index::<Option<String>>(0).unwrap(), None);
         assert_eq!(row.try_get_by_index::<Option<String>>(1).unwrap(), None);
-        assert_eq!(crate::jobs::hourly_buckets::batch(&db).await.unwrap(), 1);
+        while crate::jobs::hourly_buckets::batch(&db).await.unwrap() > 0 {}
         assert_eq!(rows(&db).await.len(), 1);
     }
 
