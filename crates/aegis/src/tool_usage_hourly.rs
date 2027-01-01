@@ -11,7 +11,8 @@
 //! that carried it; `gateway_tool_calls_seen` remembers which ids have been
 //! counted. A result borrows the label and skill of the call it answers.
 //!
-//! A background worker drains completed requests in start order and stamps
+//! A background worker drains completed requests in start order, once their
+//! usage buckets are done, and stamps
 //! `tools_aggregated_at` in the same transaction as their bucket updates.
 //! Reports are eventually consistent while the worker catches up.
 
@@ -457,6 +458,7 @@ mod tests {
         db.execute_unprepared("UPDATE gateway_requests SET tools_aggregated_at = NULL")
             .await
             .unwrap();
+        assert_eq!(batch(&db).await.unwrap(), 35, "usage buckets come first");
         assert_eq!(batch(&db).await.unwrap(), 32);
         assert_eq!(
             batch(&db).await.unwrap(),
@@ -479,7 +481,7 @@ mod tests {
             &[("tool_use", Some("Bash"), None, Some("call1"))],
         )
         .await;
-        assert_eq!(batch(&db).await.unwrap(), 1);
+        while batch(&db).await.unwrap() > 0 {}
         let incremental = rows(&db).await;
         rebuild(&db).await.unwrap();
         assert_eq!(rows(&db).await, incremental);
@@ -521,7 +523,7 @@ mod tests {
             .unwrap();
         assert_eq!(row.try_get_by_index::<Option<String>>(0).unwrap(), None);
         assert_eq!(row.try_get_by_index::<Option<String>>(1).unwrap(), None);
-        assert_eq!(crate::jobs::hourly_buckets::batch(&db).await.unwrap(), 1);
+        while crate::jobs::hourly_buckets::batch(&db).await.unwrap() > 0 {}
         assert_eq!(rows(&db).await.len(), 1);
     }
 
