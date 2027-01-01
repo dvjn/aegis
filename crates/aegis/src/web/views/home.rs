@@ -1,4 +1,4 @@
-use maud::{Markup, html};
+use maud::{Html, html};
 
 use super::charts::{
     Series, line_chart, row_series_class, series_class, sparkline, stacked_bar,
@@ -31,7 +31,7 @@ pub struct Overview<'a> {
 const TILE_SPARKLINE: (u32, u32) = (96, 28);
 const ROW_SPARKLINE: (u32, u32) = (72, 18);
 
-pub fn page(overview: &Overview<'_>) -> Markup {
+pub fn page(overview: &Overview<'_>) -> Html {
     let totals = overview.totals;
     layout_with_nav(
         "Aegis",
@@ -166,7 +166,7 @@ fn context_parts(context: &ContextTotals) -> Vec<ContextPart> {
     .collect()
 }
 
-fn context_card(context: &ContextTotals) -> Markup {
+fn context_card(context: &ContextTotals) -> Html {
     let parts = context_parts(context);
     let estimated = |bytes: i64| token_text(ContextTotals::estimated_tokens(bytes));
     let segments: Vec<(&str, f64, &str)> = parts
@@ -207,7 +207,7 @@ fn context_card(context: &ContextTotals) -> Markup {
     }
 }
 
-fn range_switch(current: Range) -> Markup {
+fn range_switch(current: Range) -> Html {
     html! {
         nav class="range-switch" aria-label="Reporting range" {
             @for option in Range::ALL {
@@ -226,7 +226,7 @@ fn range_switch(current: Range) -> Markup {
 /// The tile shows this many models by cost before the rest become "others".
 const COST_SEGMENTS: usize = 3;
 
-fn cost_by_model_bar(models: &[UsageGroup]) -> Markup {
+fn cost_by_model_bar(models: &[UsageGroup]) -> Html {
     let mut by_cost: Vec<(String, i64)> = models
         .iter()
         .map(|row| (series_label(row.label.as_deref()), row.cost_nanodollars))
@@ -258,7 +258,7 @@ fn exact_money_text(nanodollars: i64) -> String {
     )
 }
 
-fn tile(label: &str, value: &str, exact: &str, trend: Markup, detail: Markup) -> Markup {
+fn tile(label: &str, value: &str, exact: &str, trend: Html, detail: Html) -> Html {
     html! {
         article class="tile" {
             div class="tile-label" { (label) }
@@ -271,7 +271,7 @@ fn tile(label: &str, value: &str, exact: &str, trend: Markup, detail: Markup) ->
     }
 }
 
-fn tile_sparkline(values: &[i64]) -> Markup {
+fn tile_sparkline(values: &[i64]) -> Html {
     sparkline(&as_f64(values), TILE_SPARKLINE.0, TILE_SPARKLINE.1)
 }
 
@@ -293,7 +293,7 @@ fn chart_series(series: &[LabeledSeries]) -> Vec<Series> {
         .collect()
 }
 
-fn clients_card(clients: &[ClientUsage], series: &[LabeledSeries]) -> Markup {
+fn clients_card(clients: &[ClientUsage], series: &[LabeledSeries]) -> Html {
     let rows: Vec<_> = clients
         .iter()
         .map(|client| UsageGroup {
@@ -323,7 +323,7 @@ fn breakdown_card(
     rows: &[UsageGroup],
     series: &[LabeledSeries],
     clients: Option<&[ClientUsage]>,
-) -> Markup {
+) -> Html {
     // A row is matched to its line by label, not by position, so a tie broken
     // differently by the two queries cannot swap colours.
     let row_line = |label: Option<&str>| {
@@ -405,7 +405,7 @@ const NO_GUARDRAIL_ACTIVITY: &str = "No guardrail activity in this range.";
 /// "others".
 const DETECTOR_SEGMENTS: usize = 3;
 
-fn masked_tile(summary: &GuardrailsSummary) -> Markup {
+fn masked_tile(summary: &GuardrailsSummary) -> Html {
     tile(
         "Masked",
         &count_text(summary.matches),
@@ -421,7 +421,7 @@ fn masked_tile(summary: &GuardrailsSummary) -> Markup {
     )
 }
 
-fn matches_by_detector_bar(summary: &GuardrailsSummary) -> Markup {
+fn matches_by_detector_bar(summary: &GuardrailsSummary) -> Html {
     let mut segments: Vec<(String, f64, String)> = summary
         .detectors
         .iter()
@@ -449,7 +449,7 @@ fn matches_by_detector_bar(summary: &GuardrailsSummary) -> Markup {
     stacked_bar(&borrowed, &|value| count_text(value as i64))
 }
 
-fn detectors_card(summary: &GuardrailsSummary) -> Markup {
+fn detectors_card(summary: &GuardrailsSummary) -> Html {
     let segments: Vec<(&str, f64, String)> = summary
         .detectors
         .iter()
@@ -990,7 +990,7 @@ mod tests {
         );
     }
 
-    fn page_without_traffic() -> Markup {
+    fn page_without_traffic() -> Html {
         page(&Overview {
             superuser: false,
             range: Range::Week,

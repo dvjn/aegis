@@ -119,7 +119,7 @@ async fn render_providers(
     csrf: &str,
     layer: Layer,
     messages: ProvidersMessages<'_>,
-) -> Result<maud::Markup, WebError> {
+) -> Result<maud::Html, WebError> {
     let scope = scope(layer, principal)?;
     let settings = &state.settings;
     let providers = settings
@@ -393,7 +393,7 @@ async fn render_guardrails(
     csrf: &str,
     layer: Layer,
     messages: GuardrailsMessages<'_>,
-) -> Result<maud::Markup, WebError> {
+) -> Result<maud::Html, WebError> {
     let scope = scope(layer, principal)?;
     let config = match messages.config {
         Some(config) => config,

@@ -1,7 +1,7 @@
 //! Provider and guardrail settings, for a user's own layer and, for
 //! superusers, the instance layer.
 use aegis_wire::provider_type;
-use maud::{Markup, html};
+use maud::{Html, html};
 use std::collections::HashMap;
 
 use super::{layout_with_nav, signed_in_nav};
@@ -37,7 +37,7 @@ pub enum Tab {
 /// The tabs of one settings area: a user's own account settings, or, for
 /// superusers, the instance settings reached from their own button in the top
 /// bar.
-pub fn tabs(active: Tab) -> Markup {
+pub fn tabs(active: Tab) -> Html {
     let entries: &[(Tab, &str, &str)] = match active {
         Tab::Account | Tab::Providers | Tab::Guardrails => &[
             (Tab::Account, "/account", "Account"),
@@ -109,7 +109,7 @@ pub struct ProvidersView<'a> {
     pub notice: Option<&'a str>,
 }
 
-pub fn providers_page(view: &ProvidersView<'_>) -> Markup {
+pub fn providers_page(view: &ProvidersView<'_>) -> Html {
     let (heading, title, tab, intro) = match view.layer {
         Layer::Mine => (
             "Providers",
@@ -215,7 +215,7 @@ pub fn providers_page(view: &ProvidersView<'_>) -> Markup {
     )
 }
 
-fn provider_row(view: &ProvidersView<'_>, provider: &ProviderConfig, inherited: bool) -> Markup {
+fn provider_row(view: &ProvidersView<'_>, provider: &ProviderConfig, inherited: bool) -> Html {
     let type_name = provider.kind.type_name();
     let url = provider.kind.base_url();
     let default = default_url(type_name);
@@ -275,7 +275,7 @@ fn usage_text(keys: i64, apps: i64) -> String {
     }
 }
 
-fn delete_card(view: &ProvidersView<'_>, id: &str) -> Markup {
+fn delete_card(view: &ProvidersView<'_>, id: &str) -> Html {
     let (keys, apps) = view.grants.get(id).copied().unwrap_or((0, 0));
     let base = view.layer.base();
     let users = view.users_of_deleting;
@@ -339,7 +339,7 @@ pub struct GuardrailsView<'a> {
     pub new_row: (&'a str, &'a str),
 }
 
-pub fn guardrails_page(view: &GuardrailsView<'_>) -> Markup {
+pub fn guardrails_page(view: &GuardrailsView<'_>) -> Html {
     let (heading, title, tab, intro) = match view.layer {
         Layer::Mine => (
             "Guardrails",

@@ -1,8 +1,8 @@
-use maud::{Markup, html};
+use maud::{Html, html};
 
 use super::layout;
 
-pub fn page(csrf: &str, email: &str) -> Markup {
+pub fn page(csrf: &str, email: &str) -> Html {
     layout(
         "Reset Password · Aegis",
         html! {
@@ -27,7 +27,7 @@ pub fn page(csrf: &str, email: &str) -> Markup {
     )
 }
 
-pub fn sent(csrf: &str, email: &str, error: Option<&str>) -> Markup {
+pub fn sent(csrf: &str, email: &str, error: Option<&str>) -> Html {
     layout(
         "Check Your Email · Aegis",
         html! {

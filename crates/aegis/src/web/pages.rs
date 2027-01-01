@@ -14,7 +14,7 @@ use axum::{
     response::{IntoResponse, Redirect, Response},
 };
 use axum_extra::extract::cookie::CookieJar;
-use maud::Markup;
+use maud::Html;
 use serde::Deserialize;
 
 #[derive(Default, Deserialize)]
@@ -181,7 +181,7 @@ pub(super) async fn login_page(
     }
 }
 
-fn csrf_page(state: &AppState, jar: CookieJar, render: impl Fn(&str) -> Markup) -> Response {
+fn csrf_page(state: &AppState, jar: CookieJar, render: impl Fn(&str) -> Html) -> Response {
     match state.csrf_value(&jar).map(ToOwned::to_owned) {
         Some(token) => render(&token).into_response(),
         None => {
@@ -492,7 +492,7 @@ async fn render_account(
     key_error: Option<&str>,
     notice: Option<&str>,
     error: Option<&str>,
-) -> Result<Markup, WebError> {
+) -> Result<Html, WebError> {
     let issuer = state
         .origin
         .effective_origin(headers)

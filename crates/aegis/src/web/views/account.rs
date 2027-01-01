@@ -1,5 +1,5 @@
 use chrono::{DateTime, Utc};
-use maud::{Markup, html};
+use maud::{Html, html};
 
 use super::{layout_with_nav, signed_in_nav};
 use crate::api_keys::KeySummary;
@@ -66,7 +66,7 @@ pub fn page(
     key_error: Option<&str>,
     notice: Option<&str>,
     error: Option<&str>,
-) -> Markup {
+) -> Html {
     layout_with_nav(
         "Account · Aegis",
         Some(signed_in_nav(superuser)),
@@ -101,7 +101,7 @@ fn new_key_card(
     providers: &[String],
     revealed: Option<&str>,
     key_error: Option<&str>,
-) -> Markup {
+) -> Html {
     html! {
         article class="auth-card account-card" {
             h2 { "New API key" }
@@ -139,7 +139,7 @@ fn new_key_card(
     }
 }
 
-fn keys_card(csrf: &str, keys: &[KeySummary]) -> Markup {
+fn keys_card(csrf: &str, keys: &[KeySummary]) -> Html {
     html! {
         article class="auth-card account-card" {
             h2 { "API keys" }
@@ -216,7 +216,7 @@ pub struct KeyPage<'a> {
     pub error: Option<&'a str>,
 }
 
-pub fn key_page(page: &KeyPage<'_>) -> Markup {
+pub fn key_page(page: &KeyPage<'_>) -> Html {
     let key = page.key;
     let granted: Vec<String> = serde_json::from_str(&key.allowed_providers).unwrap_or_default();
     // A granted provider stays listed even if it can no longer be selected.
@@ -307,7 +307,7 @@ pub struct AppPage<'a> {
     pub error: Option<&'a str>,
 }
 
-pub fn app_page(page: &AppPage<'_>) -> Markup {
+pub fn app_page(page: &AppPage<'_>) -> Html {
     let app = page.app;
     let name = app.client_name.as_deref().unwrap_or("Unnamed application");
     let granted = app.providers.as_deref().unwrap_or_default();
@@ -359,7 +359,7 @@ pub fn app_page(page: &AppPage<'_>) -> Markup {
     )
 }
 
-fn sessions_card(csrf: &str, sessions: &[SessionSummary]) -> Markup {
+fn sessions_card(csrf: &str, sessions: &[SessionSummary]) -> Html {
     html! {
         article class="auth-card account-card" {
             h2 { "Active sessions" }
@@ -406,7 +406,7 @@ fn sessions_card(csrf: &str, sessions: &[SessionSummary]) -> Markup {
     }
 }
 
-fn apps_card(csrf: &str, apps: &[ConnectedClient]) -> Markup {
+fn apps_card(csrf: &str, apps: &[ConnectedClient]) -> Html {
     html! {
         article class="auth-card account-card" {
             h2 { "Connected apps" }
@@ -470,7 +470,7 @@ fn apps_card(csrf: &str, apps: &[ConnectedClient]) -> Markup {
     }
 }
 
-fn password_card(csrf: &str, notice: Option<&str>, error: Option<&str>) -> Markup {
+fn password_card(csrf: &str, notice: Option<&str>, error: Option<&str>) -> Html {
     html! {
         article class="auth-card account-card" {
             h2 { "Change password" }
@@ -516,13 +516,13 @@ fn key_name_text(name: &str) -> String {
     }
 }
 
-fn provider_chips(value: &str) -> Markup {
+fn provider_chips(value: &str) -> Html {
     let providers =
         serde_json::from_str::<Vec<String>>(value).unwrap_or_else(|_| vec![value.to_owned()]);
     provider_list_chips(&providers)
 }
 
-fn provider_list_chips(providers: &[String]) -> Markup {
+fn provider_list_chips(providers: &[String]) -> Html {
     html! {
         @if providers.is_empty() {
             span class="cell-absent" { "none" }

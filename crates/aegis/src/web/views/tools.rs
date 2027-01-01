@@ -1,13 +1,13 @@
 //! The tool cards of the overview: what tools were called, which servers
 //! provide them, and which skills were loaded.
 
-use maud::{Markup, html};
+use maud::{Html, html};
 
 use super::charts::{series_class, stacked_bar_without_legend};
 use super::format::{count_text, money_text, token_text};
 use crate::usage::{ContextTotals, ToolUsage};
 
-fn tokens_bar(rows: &[(&str, i64)]) -> Markup {
+fn tokens_bar(rows: &[(&str, i64)]) -> Html {
     let classes: Vec<String> = (0..rows.len()).map(series_class).collect();
     let segments: Vec<(&str, f64, &str)> = rows
         .iter()
@@ -23,11 +23,11 @@ fn tokens_bar(rows: &[(&str, i64)]) -> Markup {
     stacked_bar_without_legend(&segments, &|value| token_text(value as i64))
 }
 
-fn swatch(index: usize) -> Markup {
+fn swatch(index: usize) -> Html {
     html! { span class=(format!("row-swatch {}", series_class(index))) aria-hidden="true" {} }
 }
 
-pub fn calls_card(usage: &ToolUsage) -> Markup {
+pub fn calls_card(usage: &ToolUsage) -> Html {
     let called: Vec<_> = usage.tools.iter().filter(|tool| tool.calls > 0).collect();
     let rows: Vec<(&str, i64)> = called
         .iter()
@@ -67,7 +67,7 @@ pub fn calls_card(usage: &ToolUsage) -> Markup {
     }
 }
 
-pub fn mcp_card(usage: &ToolUsage) -> Markup {
+pub fn mcp_card(usage: &ToolUsage) -> Html {
     let servers = usage.mcp_servers();
     let rows: Vec<(&str, i64)> = servers
         .iter()
@@ -112,7 +112,7 @@ pub fn mcp_card(usage: &ToolUsage) -> Markup {
     }
 }
 
-pub fn skills_card(usage: &ToolUsage) -> Markup {
+pub fn skills_card(usage: &ToolUsage) -> Html {
     let rows: Vec<(&str, i64)> = usage
         .skills
         .iter()
@@ -155,7 +155,7 @@ pub fn skills_card(usage: &ToolUsage) -> Markup {
     }
 }
 
-fn label_cell(label: Option<&str>, index: usize) -> Markup {
+fn label_cell(label: Option<&str>, index: usize) -> Html {
     html! {
         @match label {
             Some(label) => {
