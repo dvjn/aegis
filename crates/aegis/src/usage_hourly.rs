@@ -50,6 +50,16 @@ const AGGREGATE_SQL: &str = "INSERT INTO gateway_usage_hourly \
 const STAMP_SQL: &str = "UPDATE gateway_requests SET aggregated_at = ? \
      WHERE aggregated_at IS NULL AND completed_at IS NOT NULL {filter}";
 
+const ADD_COST_SQL: &str = "UPDATE gateway_usage_hourly SET \
+     cost_nanodollars = cost_nanodollars + ?, \
+     unpriced = unpriced - 1 \
+     WHERE (user_id, hour, provider, requested_model, client_id) = ( \
+     SELECT k.user_id, strftime('{hour}', r.started_at), r.provider, \
+     COALESCE(r.resolved_model, r.requested_model, ''), r.client_id \
+     FROM gateway_requests r \
+     JOIN gateway_clients k ON k.id = r.client_id \
+     WHERE r.id = ? AND r.aggregated_at IS NOT NULL)";
+
 /// Adds every finished, not yet counted request to its bucket, or only the
 /// given one. Returns how many requests were counted. Run inside the
 /// transaction that finished the request so the bucket and the row agree.
@@ -85,8 +95,26 @@ pub async fn aggregate(
     Ok(stamped.rows_affected())
 }
 
+/// Adds the cost of a request that was counted without one to its bucket. A
+/// request not counted yet is left alone: it brings its cost when it is.
+/// Run inside the transaction that prices the request.
+pub async fn add_cost(
+    database: &impl ConnectionTrait,
+    request_id: &str,
+    nanodollars: i64,
+) -> Result<(), DbErr> {
+    database
+        .execute_raw(Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            ADD_COST_SQL.replace("{hour}", HOUR_FORMAT),
+            [nanodollars.into(), request_id.into()],
+        ))
+        .await?;
+    Ok(())
+}
+
 /// Recounts every bucket from the request rows. Use after anything that
-/// changes a finished request's tokens or cost after the fact.
+/// changes a finished request's tokens or model after the fact.
 #[cfg(test)]
 pub async fn rebuild(database: &impl ConnectionTrait) -> Result<u64, DbErr> {
     database

@@ -362,7 +362,7 @@ pub async fn backfill_costs(
             scanned = stats.scanned,
             updated = stats.updated,
             still_unpriced = stats.scanned - stats.updated,
-            "backfilled historical request costs; hourly rebuild queued"
+            "backfilled historical request costs"
         );
     } else {
         tracing::debug!(
@@ -415,7 +415,7 @@ mod tests {
         );
         assert_eq!(
             input_in(Some("vertex_ai"), "gemini-3.8-flash"),
-            Some(7.5e-7)
+            Some(1.5e-6)
         );
         // A first-party request never takes a cloud's bare key.
         assert_eq!(input_in(Some("anthropic"), "claude-haiku-4-5"), Some(1e-6));
@@ -434,24 +434,27 @@ mod tests {
     #[test]
     fn fetched_prices_layer_over_the_vendored_ones() {
         let fetched = PriceMap::from_json(
-            br#"{"claude-haiku-4-5":{"input":0.5,"output":1.0},"zai.glm-4.7":{"input":0.25,"output":1.0}}"#,
+            br#"{"claude-haiku-4-5":{"input":0.5,"output":1.0},"deepseek.v3-v1:0":{"input":0.25,"output":1.0}}"#,
         )
         .unwrap();
         let effective = fetched.over(PriceMap::vendored());
         // A fetched entry without a provider keeps the vendored provider.
         assert_eq!(
             effective
-                .price_in(Some("bedrock"), "zai.glm-4.7")
+                .price_in(Some("bedrock"), "deepseek.v3-v1:0")
                 .map(|p| p.input),
             Some(0.25)
         );
-        assert_eq!(effective.price_in(Some("anthropic"), "zai.glm-4.7"), None);
+        assert_eq!(
+            effective.price_in(Some("anthropic"), "deepseek.v3-v1:0"),
+            None
+        );
         // A model only the vendored map prices keeps its price.
         assert_eq!(
             effective
                 .price_in(Some("vertex_ai"), "gemini-3.8-flash")
                 .map(|p| p.input),
-            Some(7.5e-7)
+            Some(1.5e-6)
         );
     }
 
