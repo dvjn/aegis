@@ -85,6 +85,7 @@ impl From<WorkerVariant> for Variant {
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     #[cfg(not(target_os = "linux"))]
     bail!("the load harness requires Linux /proc process status metrics");

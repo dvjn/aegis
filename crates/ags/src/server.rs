@@ -33,6 +33,8 @@ pub(crate) enum Poll {
 pub(crate) fn client() -> reqwest::ClientBuilder {
     static PROVIDER: Once = Once::new();
     PROVIDER.call_once(|| {
+        // `ring` is deprecated for lacking post-quantum key exchange, not unsafe.
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
     });
     reqwest::Client::builder().redirect(reqwest::redirect::Policy::none())

@@ -581,6 +581,7 @@ fn messages_document(model: &str, content: serde_json::Value) -> serde_json::Val
 fn install_crypto_provider() {
     static INSTALLED: OnceLock<()> = OnceLock::new();
     INSTALLED.get_or_init(|| {
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
     });
 }
