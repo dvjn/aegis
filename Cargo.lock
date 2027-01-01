@@ -16,7 +16,7 @@ checksum = "50728490b66730cd4c31f60e94bcc7e28cbbecd088a0896fa4356eae549dbcaf"
 
 [[package]]
 name = "aegis"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "aegis-wire",
  "ags",
@@ -72,7 +72,7 @@ dependencies = [
 
 [[package]]
 name = "aegis-wire"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -80,7 +80,7 @@ dependencies = [
 
 [[package]]
 name = "ags"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "aegis-wire",
  "anyhow",
