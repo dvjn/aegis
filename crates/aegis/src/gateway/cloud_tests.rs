@@ -26,6 +26,7 @@ struct Upstream {
 /// Records each request and answers with whatever `reply` builds from the
 /// path and the masked text it received.
 async fn upstream(reply: fn(&str, &str) -> Response) -> Upstream {
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let origin = format!("http://{}", listener.local_addr().unwrap());

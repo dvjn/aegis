@@ -65,6 +65,7 @@ async fn upstream() -> (String, Arc<Mutex<Vec<HeaderMap>>>) {
 }
 
 async fn harness() -> Harness {
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let database = Database::connect("sqlite::memory:").await.unwrap();
     Migrator::up(&database, None).await.unwrap();
