@@ -320,7 +320,7 @@ impl Config {
         use confique::Config as _;
         let settings = Settings::builder()
             .env()
-            .preloaded(file_settings(&file_path())?)
+            .layer(file_settings(&file_path())?)
             .load()?;
         if settings.max_capture_bytes == 0 {
             bail!("MAX_CAPTURE_BYTES (max_capture_bytes) must be greater than zero");
@@ -655,7 +655,7 @@ mod tests {
     /// Settings from a config file alone, without the process environment.
     fn from_file(toml: &str) -> Result<Settings, confique::Error> {
         Settings::builder()
-            .preloaded(toml::from_str(toml).expect("configuration should parse"))
+            .layer(toml::from_str(toml).expect("configuration should parse"))
             .load()
     }
 
@@ -703,7 +703,7 @@ mod tests {
             "[smtp]\nport = 2525\npassword = \"file\"\n[pricing]\nrefresh_hours = 6",
         )
         .unwrap();
-        match Settings::builder().env().preloaded(file).load() {
+        match Settings::builder().env().layer(file).load() {
             Ok(settings) => println!(
                 "settings: password={:?} username={:?} from={:?} port={} refresh_hours={}",
                 settings.smtp.password,
@@ -764,7 +764,7 @@ mod tests {
         fs::write(&conf, "[smtp]\nport = 2525").unwrap();
         let load = |path: &Path| {
             Settings::builder()
-                .preloaded(file_settings(path.to_str().unwrap()).unwrap())
+                .layer(file_settings(path.to_str().unwrap()).unwrap())
                 .load()
                 .ok()
                 .map(|settings| settings.smtp.port)
