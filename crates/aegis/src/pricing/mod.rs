@@ -362,7 +362,7 @@ pub async fn backfill_costs(
             scanned = stats.scanned,
             updated = stats.updated,
             still_unpriced = stats.scanned - stats.updated,
-            "backfilled historical request costs; hourly rebuild queued"
+            "backfilled historical request costs"
         );
     } else {
         tracing::debug!(

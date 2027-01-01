@@ -7,8 +7,9 @@ use std::time::{Duration, Instant};
 const GENERATION: &str = "hourly_buckets_generation_v2";
 const BATCH: usize = 32;
 
-/// Invalidate in the same transaction that changes historical prices. The
+/// Invalidate in the same transaction that relabels counted requests. The
 /// worker discards prepared reads from an older generation before committing.
+/// Pricing a counted request needs no rebuild; it adds to the buckets instead.
 pub async fn invalidate(database: &impl ConnectionTrait) -> Result<(), DbErr> {
     database
         .execute_raw(Statement::from_sql_and_values(
@@ -123,19 +124,36 @@ async fn process(database: &DatabaseConnection, id: &str) -> Result<bool, DbErr>
         snapshot.rollback().await?;
         return Ok(false);
     }
+    let cost = cost(&snapshot, id).await?;
     let prepared = tool_usage_hourly::prepare(&snapshot, id).await?;
     snapshot.commit().await?;
-    apply_prepared(database, id, expected, prepared).await
+    apply_prepared(database, id, expected, cost, prepared).await
+}
+
+async fn cost(database: &impl ConnectionTrait, id: &str) -> Result<Option<i64>, DbErr> {
+    Ok(database
+        .query_one_raw(Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            "SELECT cost_nanodollars FROM gateway_usage WHERE request_id = ?",
+            [id.into()],
+        ))
+        .await?
+        .map(|row| row.try_get_by_index::<Option<i64>>(0))
+        .transpose()?
+        .flatten())
 }
 
 async fn apply_prepared(
     database: &DatabaseConnection,
     id: &str,
     expected: Option<String>,
+    expected_cost: Option<i64>,
     prepared: tool_usage_hourly::Prepared,
 ) -> Result<bool, DbErr> {
     let tx = begin_immediate(database).await?;
-    if generation(&tx).await? != expected {
+    // A request priced since the snapshot was read would be counted without
+    // its cost, and the pricing left it to this worker. Read it again.
+    if generation(&tx).await? != expected || cost(&tx, id).await? != expected_cost {
         tx.rollback().await?;
         return Ok(false);
     }
@@ -159,6 +177,7 @@ async fn apply_prepared(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sea_orm_migration::MigratorTrait;
 
     #[tokio::test]
     async fn a_writer_can_run_during_preparation_and_invalidation_discards_the_snapshot() {
@@ -184,7 +203,7 @@ mod tests {
         .expect("WAL readers must allow a concurrent writer");
         snapshot.commit().await.unwrap();
         assert!(
-            !apply_prepared(&database, "a", expected, prepared)
+            !apply_prepared(&database, "a", expected, None, prepared)
                 .await
                 .unwrap()
         );
@@ -201,5 +220,32 @@ mod tests {
         );
         database.close().await.unwrap();
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_request_priced_after_its_snapshot_is_read_again() {
+        let database = sea_orm::Database::connect("sqlite::memory:").await.unwrap();
+        crate::migration::Migrator::up(&database, None)
+            .await
+            .unwrap();
+        database.execute_unprepared(
+            "INSERT INTO gateway_requests(id,request_id,provider,protocol,method,endpoint,started_at,completed_at,request_bytes,response_bytes,client_disconnected) \
+             VALUES('a','a','claude','anthropic_messages','POST','/v1/messages','2026-09-01T10:00:00Z','2026-09-01T10:01:00Z',0,0,FALSE); \
+             INSERT INTO gateway_usage(request_id,input_tokens,output_tokens) VALUES('a',1,1)"
+        ).await.unwrap();
+        initialize(&database).await.unwrap();
+        let expected = generation(&database).await.unwrap();
+        let prepared = tool_usage_hourly::prepare(&database, "a").await.unwrap();
+        database
+            .execute_unprepared("UPDATE gateway_usage SET cost_nanodollars = 5")
+            .await
+            .unwrap();
+
+        assert!(
+            !apply_prepared(&database, "a", expected, None, prepared)
+                .await
+                .unwrap()
+        );
+        assert!(process(&database, "a").await.unwrap());
     }
 }
