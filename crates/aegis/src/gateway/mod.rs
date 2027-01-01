@@ -48,6 +48,8 @@ const BLOCKING_POLICY_BYTES: usize = 256 * 1024;
 const BYPASSED_METHODS: [Method; 3] = [Method::GET, Method::HEAD, Method::OPTIONS];
 const POLICY_HEADER: HeaderName = HeaderName::from_static("x-aegis-policy");
 
+// `ring` is deprecated for lacking post-quantum key exchange, not unsafe.
+#[allow(deprecated)]
 pub(crate) fn webpki_roots_tls_config() -> anyhow::Result<rustls::ClientConfig> {
     let roots = rustls::RootCertStore {
         roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
