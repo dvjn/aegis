@@ -362,7 +362,7 @@ pub async fn backfill_costs(
             scanned = stats.scanned,
             updated = stats.updated,
             still_unpriced = stats.scanned - stats.updated,
-            "backfilled historical request costs; hourly rebuild queued"
+            "backfilled historical request costs"
         );
     } else {
         tracing::debug!(
@@ -377,81 +377,81 @@ pub async fn backfill_costs(
 #[cfg(test)]
 mod tests {
 
-    /// The input price `model` gets on the cloud `scope` names, from the
-    /// vendored map.
-    fn input_in(scope: Option<&str>, model: &str) -> Option<f64> {
-        PriceMap::vendored()
-            .price_in(scope, model)
-            .map(|price| price.input)
+    /// Keys as the vendored map spells them, with made-up prices that stay put
+    /// when it is refreshed. Each differs, so a price names the key it is from.
+    const SAMPLE_PRICES: &str = r#"{
+        "claude-haiku-4-5": {"input": 1, "output": 5, "provider": "anthropic"},
+        "us.anthropic.claude-haiku-4-5-20251001-v1:0": {"input": 2, "output": 5, "provider": "bedrock_converse"},
+        "vertex_ai/claude-haiku-4-5@20251001": {"input": 3, "output": 5, "provider": "vertex_ai-anthropic_models"},
+        "gpt-5.6-luna": {"input": 4, "output": 5, "provider": "openai"},
+        "bedrock_mantle/openai.gpt-5.6-luna": {"input": 5, "output": 5, "provider": "bedrock_mantle"},
+        "zai.glm-4.7": {"input": 6, "output": 5, "provider": "bedrock_converse"},
+        "vertex_ai/zai-org/glm-4.7-maas": {"input": 7, "output": 5, "provider": "vertex_ai-zai_models"},
+        "gemini/gemini-3.8-flash": {"input": 8, "output": 5, "provider": "gemini"},
+        "gemini-3.8-flash": {"input": 9, "output": 5, "provider": "vertex_ai-language-models"},
+        "deepseek.v3-v1:0": {"input": 10, "output": 5, "provider": "bedrock_converse"},
+        "typesafe/jev-latest": {"input": 4e-8, "output": 0, "provider": "typesafe"}
+    }"#;
+
+    fn sample() -> PriceMap {
+        PriceMap::from_json(SAMPLE_PRICES.as_bytes()).expect("sample prices are valid")
+    }
+
+    /// The input price `model` gets on the cloud `scope` names, from `map`.
+    fn input_in(map: &PriceMap, scope: &str, model: &str) -> Option<f64> {
+        map.price_in(Some(scope), model).map(|price| price.input)
     }
 
     #[test]
     fn a_model_is_priced_by_the_cloud_that_served_it() {
-        // Bedrock: Converse model IDs, OpenAI-compatible (Mantle) keys and
-        // the regional premium on a US inference profile.
-        assert_eq!(
-            input_in(Some("bedrock/us-east-1"), "zai.glm-4.7"),
-            Some(6e-7)
-        );
-        assert_eq!(
-            input_in(Some("bedrock/us-east-1"), "openai.gpt-5.6-luna"),
-            Some(2.2e-7)
-        );
-        assert_eq!(
-            input_in(
-                Some("bedrock/us-east-1"),
-                "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+        let map = sample();
+        for (scope, model, input) in [
+            // Bedrock: Converse model IDs, OpenAI-compatible (Mantle) keys and
+            // the regional premium on a US inference profile.
+            ("bedrock/us-east-1", "zai.glm-4.7", Some(6.0)),
+            ("bedrock/us-east-1", "openai.gpt-5.6-luna", Some(5.0)),
+            (
+                "bedrock/us-east-1",
+                "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+                Some(2.0),
             ),
-            Some(1.1e-6)
-        );
-        // Vertex: its own prefixed keys and its bare Gemini names.
-        assert_eq!(
-            input_in(Some("vertex_ai"), "claude-haiku-4-5@20251001"),
-            Some(1e-6)
-        );
-        assert_eq!(
-            input_in(Some("vertex_ai"), "zai-org/glm-4.7-maas"),
-            Some(6e-7)
-        );
-        assert_eq!(
-            input_in(Some("vertex_ai"), "gemini-3.8-flash"),
-            Some(7.5e-7)
-        );
-        // A first-party request never takes a cloud's bare key.
-        assert_eq!(input_in(Some("anthropic"), "claude-haiku-4-5"), Some(1e-6));
-        assert_eq!(input_in(Some("anthropic"), "zai.glm-4.7"), None);
-        // A cloud model the cloud's own prices miss falls back to the
-        // first-party price of the model inside its ID.
-        assert_eq!(
-            input_in(
-                Some("bedrock/eu-west-1"),
-                "eu.anthropic.claude-haiku-4-5-v1:0"
+            // Vertex: its own prefixed keys and its bare Gemini names.
+            ("vertex_ai", "claude-haiku-4-5@20251001", Some(3.0)),
+            ("vertex_ai", "zai-org/glm-4.7-maas", Some(7.0)),
+            ("vertex_ai", "gemini-3.8-flash", Some(9.0)),
+            // A first-party request never takes a cloud's bare key.
+            ("anthropic", "claude-haiku-4-5", Some(1.0)),
+            ("gemini", "gemini-3.8-flash", Some(8.0)),
+            ("anthropic", "zai.glm-4.7", None),
+            // A cloud model the cloud's own prices miss falls back to the
+            // first-party price of the model inside its ID.
+            (
+                "bedrock/eu-west-1",
+                "eu.anthropic.claude-haiku-4-5-v1:0",
+                Some(1.0),
             ),
-            Some(1e-6)
-        );
+        ] {
+            assert_eq!(input_in(&map, scope, model), input, "{model} on {scope}");
+        }
     }
 
     #[test]
     fn fetched_prices_layer_over_the_vendored_ones() {
         let fetched = PriceMap::from_json(
-            br#"{"claude-haiku-4-5":{"input":0.5,"output":1.0},"zai.glm-4.7":{"input":0.25,"output":1.0}}"#,
+            br#"{"claude-haiku-4-5":{"input":0.5,"output":1.0},"deepseek.v3-v1:0":{"input":0.25,"output":1.0}}"#,
         )
         .unwrap();
-        let effective = fetched.over(PriceMap::vendored());
+        let effective = fetched.over(sample());
         // A fetched entry without a provider keeps the vendored provider.
         assert_eq!(
-            effective
-                .price_in(Some("bedrock"), "zai.glm-4.7")
-                .map(|p| p.input),
+            input_in(&effective, "bedrock", "deepseek.v3-v1:0"),
             Some(0.25)
         );
-        assert_eq!(effective.price_in(Some("anthropic"), "zai.glm-4.7"), None);
+        assert_eq!(input_in(&effective, "anthropic", "deepseek.v3-v1:0"), None);
         // A model only the vendored map prices keeps its price.
         assert_eq!(
-            effective
-                .price_in(Some("vertex_ai"), "gemini-3.8-flash")
-                .map(|p| p.input),
-            Some(7.5e-7)
+            input_in(&effective, "vertex_ai", "gemini-3.8-flash"),
+            Some(9.0)
         );
     }
 
@@ -505,24 +505,14 @@ mod tests {
     }
 
     #[test]
-    fn every_jev_name_is_priced_and_charges_for_input_alone() {
-        let map = PriceMap::vendored();
-        for model in ["jev-1.13.0", "jev-latest", "jev-preview"] {
-            let price = map.price(model).unwrap_or_else(|| panic!("{model}"));
-            assert_eq!(price.input, 4.2e-8);
-            assert_eq!(price.output, 0.0);
-        }
-        let cost = map.cost(
+    fn jev_charges_for_input_alone() {
+        let cost = sample().cost(
             Some("typesafe"),
             Some("jev-latest"),
             &usage(1_000_000, 0, 0, 1_000_000),
         );
         assert_eq!(cost.source, CostSource::Calculated);
-        assert_eq!(
-            cost.nanodollars,
-            Some((0.042 * NANODOLLARS_PER_DOLLAR) as i64),
-            "output tokens are free"
-        );
+        assert_eq!(cost.nanodollars, Some(40_000_000), "output tokens are free");
     }
 
     #[test]
@@ -577,21 +567,39 @@ mod tests {
             "claude-sonnet-4-5",
             "claude-haiku-4-5",
             "gpt-5-codex",
+            "jev-1.13.0",
+            "jev-latest",
+            "jev-preview",
         ] {
             assert!(price(model).is_some(), "{model} should be priced");
+        }
+        let map = PriceMap::vendored();
+        for (scope, model) in [
+            ("bedrock/us-east-1", "zai.glm-4.7"),
+            ("vertex_ai", "zai-org/glm-4.7-maas"),
+            ("vertex_ai", "gemini-3.8-flash"),
+        ] {
+            assert!(
+                input_in(&map, scope, model).is_some(),
+                "{model} should be priced on {scope}"
+            );
         }
     }
 
     #[test]
     fn model_names_resolve_through_dates_and_routing_prefixes() {
-        let plain = price("claude-sonnet-4-5").expect("undated name");
+        let map = sample();
         for name in [
-            "claude-sonnet-4-5-20250929",
-            "anthropic/claude-sonnet-4-5",
-            "anthropic/claude-sonnet-4-5-20250929",
+            "claude-haiku-4-5",
+            "claude-haiku-4-5-20251001",
+            "anthropic/claude-haiku-4-5",
+            "anthropic/claude-haiku-4-5-20251001",
         ] {
-            let resolved = price(name).unwrap_or_else(|| panic!("{name} should resolve"));
-            assert_eq!(resolved.input, plain.input, "{name}");
+            assert_eq!(
+                map.price(name).map(|price| price.input),
+                Some(1.0),
+                "{name}"
+            );
         }
     }
 

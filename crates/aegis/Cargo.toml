@@ -15,7 +15,7 @@ base64 = "0.23.1"
 brotli = "9.0.0"
 chrono = { version = "0.4.45", features = ["serde", "clock"] }
 clap = { workspace = true }
-confique = { version = "0.4.0", default-features = false, features = ["toml"] }
+confique = { version = "0.5.0", default-features = false, features = ["toml"] }
 crc32fast = "1.5.4"
 email_address = "0.3.0"
 fastcdc = "5.0.0"
@@ -31,7 +31,7 @@ rand = "0.10"
 regex = "1.13.1"
 reqwest = { version = "0.13.4", default-features = false, features = ["http2", "rustls-no-provider", "stream"] }
 rmcp = { version = "3.1.4", default-features = false, features = ["server", "macros", "transport-streamable-http-server"] }
-rpassword = "7"
+rpassword = "8"
 rustls = { version = "0.23.43", default-features = false, features = ["ring", "std", "tls12"] }
 sea-orm = { version = "2.0.2", default-features = false, features = ["sqlx-sqlite", "runtime-tokio-rustls", "macros"] }
 sea-orm-migration = { version = "2.0.2", default-features = false, features = ["sqlx-sqlite", "runtime-tokio-rustls"] }

@@ -1,6 +1,7 @@
 use super::{ModelPrice, PriceMap, SCOPE_FROM_PROTOCOL};
 use crate::config::PricingConfig;
 use crate::providers::Usage;
+use crate::{tool_usage_hourly, usage_hourly};
 use anyhow::{Context, Result};
 use chrono::{SecondsFormat, Utc};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement};
@@ -111,6 +112,8 @@ pub async fn latest_etag(database: &DatabaseConnection) -> Result<Option<String>
     }
 }
 
+/// Prices the requests recorded without a cost, and adds each cost to the
+/// hourly buckets that already count the request.
 pub async fn backfill_unknown_costs(
     database: &DatabaseConnection,
     map: &PriceMap,
@@ -167,29 +170,32 @@ pub async fn backfill_unknown_costs(
                 .cost(scope.as_deref(), model.as_deref(), &usage)
                 .nanodollars
             {
-                updates.push((request_id, cost));
+                // The payload joins run here, before taking the writer.
+                let shares = tool_usage_hourly::prepare_cost_shares(database, &request_id).await?;
+                updates.push((request_id, cost, shares));
             }
         }
         if updates.is_empty() {
             continue;
         }
 
-        let updated_before = stats.updated;
         let transaction = crate::db::begin_immediate(database).await?;
-        for (request_id, cost) in updates {
+        for (request_id, cost, shares) in updates {
             let result = transaction
                 .execute_raw(Statement::from_sql_and_values(
                     DbBackend::Sqlite,
                     "UPDATE gateway_usage SET cost_nanodollars = ?, cost_source = 'calculated' \
                      WHERE request_id = ? AND cost_nanodollars IS NULL \
                      AND (cost_source IS NULL OR cost_source = 'unknown')",
-                    [cost.into(), request_id.into()],
+                    [cost.into(), request_id.clone().into()],
                 ))
                 .await?;
-            stats.updated += result.rows_affected();
-        }
-        if stats.updated > updated_before {
-            crate::jobs::hourly_buckets::invalidate(&transaction).await?;
+            if result.rows_affected() == 0 {
+                continue;
+            }
+            stats.updated += 1;
+            usage_hourly::add_cost(&transaction, &request_id, cost).await?;
+            shares.add_cost(&transaction, &request_id, cost).await?;
         }
         transaction.commit().await?;
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
