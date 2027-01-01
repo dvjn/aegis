@@ -1,7 +1,7 @@
 //! Hand-written inline SVG charts. Every function is pure: values in, markup
 //! out. Colours come from CSS classes so the charts follow the page palette.
 
-use maud::{Markup, html};
+use maud::{Html, html};
 
 /// One line per series in a line chart. The label is shown in the legend.
 #[derive(Clone, Debug, PartialEq)]
@@ -31,7 +31,7 @@ const LINE_CHART_TOP: f64 = 12.0;
 const LINE_CHART_BOTTOM: f64 = 12.0;
 const Y_TICKS: usize = 3;
 
-pub fn sparkline(values: &[f64], width: u32, height: u32) -> Markup {
+pub fn sparkline(values: &[f64], width: u32, height: u32) -> Html {
     let width_f = f64::from(width);
     let height_f = f64::from(height);
     let max = values.iter().copied().fold(0.0_f64, f64::max);
@@ -47,7 +47,7 @@ pub fn sparkline(values: &[f64], width: u32, height: u32) -> Markup {
 
 /// Segments are `(label, value, css class)`. Zero segments are left out of
 /// the bar but listed in the legend, so the reader sees the category exists.
-pub fn stacked_bar(segments: &[(&str, f64, &str)], format: &dyn Fn(f64) -> String) -> Markup {
+pub fn stacked_bar(segments: &[(&str, f64, &str)], format: &dyn Fn(f64) -> String) -> Html {
     html! {
         div class="stacked" {
             (stacked_bar_without_legend(segments, format))
@@ -69,7 +69,7 @@ pub fn stacked_bar(segments: &[(&str, f64, &str)], format: &dyn Fn(f64) -> Strin
 pub fn stacked_bar_without_legend(
     segments: &[(&str, f64, &str)],
     format: &dyn Fn(f64) -> String,
-) -> Markup {
+) -> Html {
     let shares = segment_shares(
         &segments
             .iter()
@@ -102,7 +102,7 @@ pub fn stacked_bar_without_legend(
 /// only. Series beyond the first five are summed into "others" once there
 /// are more than six; the table beside the chart carries the key, coloured by
 /// `row_series_class`.
-pub fn line_chart(series: &[Series], format_y: &dyn Fn(f64) -> String) -> Markup {
+pub fn line_chart(series: &[Series], format_y: &dyn Fn(f64) -> String) -> Html {
     let series = limit_series(series);
     let max = series
         .iter()

@@ -1,4 +1,4 @@
-use maud::{Markup, html};
+use maud::{Html, html};
 
 use super::layout;
 
@@ -9,7 +9,7 @@ pub fn page(
     error: bool,
     registration_enabled: bool,
     notice: Option<&str>,
-) -> Markup {
+) -> Html {
     layout(
         "Sign In · Aegis",
         html! {

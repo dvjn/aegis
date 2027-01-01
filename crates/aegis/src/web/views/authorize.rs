@@ -1,4 +1,4 @@
-use maud::{Markup, html};
+use maud::{Html, html};
 
 use super::{
     layout,
@@ -29,7 +29,7 @@ pub fn page(
         redirect_uri,
         switch_to,
     }: Consent,
-) -> Markup {
+) -> Html {
     layout(
         "Authorize · Aegis",
         html! {

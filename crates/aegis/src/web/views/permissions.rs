@@ -1,4 +1,4 @@
-use maud::{Markup, html};
+use maud::{Html, html};
 
 use crate::domain::{granted_scope, role_allows_scope, scope_allows};
 
@@ -58,7 +58,7 @@ pub fn consent_grant(requested_scope: &str, role: &str) -> Option<String> {
     granted_scope(requested_scope, &default_scope(requested_scope, role), role)
 }
 
-fn permission_row(scope: &str) -> Markup {
+fn permission_row(scope: &str) -> Html {
     html! {
         li class="perm-row" {
             code class="perm-scope" { (scope) }
@@ -69,7 +69,7 @@ fn permission_row(scope: &str) -> Markup {
     }
 }
 
-pub fn permissions(scope: &str) -> Markup {
+pub fn permissions(scope: &str) -> Html {
     html! {
         ul class="perm-list" {
             @for item in scope.split_whitespace() { (permission_row(item)) }
@@ -77,7 +77,7 @@ pub fn permissions(scope: &str) -> Markup {
     }
 }
 
-pub fn scope_chips(scope: &str) -> Markup {
+pub fn scope_chips(scope: &str) -> Html {
     html! {
         div class="chip-row" {
             @for item in scope.split_whitespace() {
@@ -87,7 +87,7 @@ pub fn scope_chips(scope: &str) -> Markup {
     }
 }
 
-fn group(title: &str, body: Markup) -> Markup {
+fn group(title: &str, body: Html) -> Html {
     html! {
         div class="consent-group" {
             div class="consent-caption" { (title) }
@@ -96,7 +96,7 @@ fn group(title: &str, body: Markup) -> Markup {
     }
 }
 
-pub fn detail_row(label: &str, value: Markup) -> Markup {
+pub fn detail_row(label: &str, value: Html) -> Html {
     html! {
         div class="detail-row" {
             div class="detail-label" { (label) }
@@ -105,11 +105,11 @@ pub fn detail_row(label: &str, value: Markup) -> Markup {
     }
 }
 
-pub fn application_group(rows: Markup) -> Markup {
+pub fn application_group(rows: Html) -> Html {
     group("Application", rows)
 }
 
-pub fn provider_group(available: &[String], selected: &[String]) -> Markup {
+pub fn provider_group(available: &[String], selected: &[String]) -> Html {
     group(
         "Providers",
         html! {
@@ -132,7 +132,7 @@ pub fn provider_group(available: &[String], selected: &[String]) -> Markup {
     )
 }
 
-pub fn permission_group(requested_scope: &str, role: &str) -> Markup {
+pub fn permission_group(requested_scope: &str, role: &str) -> Html {
     group(
         "Permissions",
         permissions(&consent_grant(requested_scope, role).unwrap_or_default()),
@@ -148,7 +148,7 @@ fn avatar_initial(email: &str) -> char {
         .unwrap_or('?')
 }
 
-pub fn account_entry(email: &str) -> Markup {
+pub fn account_entry(email: &str) -> Html {
     html! {
         div class="consent-account" {
             div class="consent-avatar" aria-hidden="true" { (avatar_initial(email)) }
@@ -163,7 +163,7 @@ pub fn account_entry(email: &str) -> Markup {
     }
 }
 
-pub fn switch_form(csrf: &str, return_to: &str) -> Markup {
+pub fn switch_form(csrf: &str, return_to: &str) -> Html {
     html! {
         form method="post" action="/logout" id=(SWITCH_FORM_ID) {
             input type="hidden" name="csrf" value=(csrf);

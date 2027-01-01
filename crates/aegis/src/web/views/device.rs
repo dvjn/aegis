@@ -2,9 +2,9 @@ use super::layout;
 use super::permissions::{
     account_entry, application_group, detail_row, permission_group, provider_group, switch_form,
 };
-use maud::{Markup, html};
+use maud::{Html, html};
 
-pub fn entry(csrf: &str, invalid: bool) -> Markup {
+pub fn entry(csrf: &str, invalid: bool) -> Html {
     layout(
         "Connect a Device · Aegis",
         html! {
@@ -55,7 +55,7 @@ pub fn consent(
         selected,
         error,
     }: Consent,
-) -> Markup {
+) -> Html {
     layout(
         "Connect Device · Aegis",
         html! {
@@ -89,7 +89,7 @@ pub fn consent(
     )
 }
 
-pub fn terminal(approved: bool) -> Markup {
+pub fn terminal(approved: bool) -> Html {
     let (title, message) = if approved {
         ("Device connected", "You can return to your app or device.")
     } else {

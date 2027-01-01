@@ -11,7 +11,7 @@ pub mod reset;
 pub mod settings;
 pub mod tools;
 
-use maud::{DOCTYPE, Markup, PreEscaped, html};
+use maud::{DOCTYPE, Html, html};
 use std::sync::LazyLock;
 
 include!(concat!(env!("OUT_DIR"), "/browser_asset_paths.rs"));
@@ -36,7 +36,7 @@ pub static FONT_STYLE: LazyLock<String> = LazyLock::new(|| {
 
 /// The signed-in controls in the top bar. Superusers also get the instance
 /// settings, kept apart from their own account settings.
-pub fn signed_in_nav(superuser: bool) -> Markup {
+pub fn signed_in_nav(superuser: bool) -> Html {
     html! {
         @if superuser {
             a class="nav-icon" href="/admin/providers" role="button" aria-label="Instance settings" title="Instance settings" {
@@ -57,11 +57,11 @@ pub fn signed_in_nav(superuser: bool) -> Markup {
     }
 }
 
-pub fn layout(title: &str, body: Markup) -> Markup {
+pub fn layout(title: &str, body: Html) -> Html {
     layout_with_nav(title, None, body)
 }
 
-pub fn layout_with_nav(title: &str, nav_action: Option<Markup>, body: Markup) -> Markup {
+pub fn layout_with_nav(title: &str, nav_action: Option<Html>, body: Html) -> Html {
     html! {
         (DOCTYPE)
         html lang="en" {
@@ -71,7 +71,8 @@ pub fn layout_with_nav(title: &str, nav_action: Option<Markup>, body: Markup) ->
                 meta name="color-scheme" content="dark";
                 title { (title) }
                 link rel="icon" href="data:,";
-                style { (PreEscaped(FONT_STYLE.as_str())) }
+                // XSS-SAFETY: built from constants only, and a test checks that it cannot close the tag.
+                style { (Html::from_already_escaped(FONT_STYLE.clone())) }
                 link rel="stylesheet" href=(STYLES_PATH);
             }
             body {
