@@ -3,9 +3,9 @@ Copyright (c) 2023 Berri AI
 model_prices.json is derived from model_prices_and_context_window.json in the
 LiteLLM project (https://github.com/BerriAI/litellm).
 
-Upstream commit: 3a9adf2d93c410b4872e6293d731121d0e5ae83b
-Upstream sha256: e18eaae05a8ccf5fb8a4475b21d97c9e7f88354e5c225f06e0001fd3ed8d9bfb
-Retrieved:       2027-01-01
+Upstream commit: 4f527c94530630c301148a5cbb38d1668572bde0
+Upstream sha256: 2b3ce73ecfc92d5e55a43554cc6f7f16f165d29781fd482ab25163785f478d42
+Retrieved:       2027-01-02
 
 The LiteLLM project is licensed under the MIT License, copied below.
 
